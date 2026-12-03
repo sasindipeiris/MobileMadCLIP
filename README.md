@@ -55,6 +55,8 @@ The paper baseline and the MobileCLIP2 variants use the same settings:
 
 - **Loss:** Sigmoid (SigLIP-style) detection loss + Focal + Dice (pixel losses only on datasets with masks).
 - **Encoder:** Frozen
+- **Input resolution:** 224 × 224 px for the MobileCLIP2 variants (the MadCLIP paper uses 240 × 240 px)
+- **Augmentation:** each few-shot image is expanded to 16 versions: the original, 4 rotations (±11.25°, ±22.5°), 4 diagonal shifts (5% of the image size), 4 centre zooms (1.1×, 1.15×, 1.2×, 1.3×), colour jitter (brightness and contrast ±20%), a horizontal flip and a vertical flip
 - **Optimizer:** Adam (β = 0.5, 0.999)
 - **Learning rate:** 1e-3
 - **Epochs:** 60
@@ -373,6 +375,30 @@ All S0, S2 and B results below are for draw 0.
   </tbody>
 </table>
 
+## Discussion & Conclusion
+
+- **The baseline reproduces.** Running MadCLIP's own code with ViT-L/14-336 on Liver gives AUC within −1.7 to +0.1 of the paper and pAUC within 0.1 (−0.55 at 2 shots), so the comparisons below are against a protocol we can match.
+
+- **A small encoder transfers well.** In the Liver backbone screening, MobileCLIP2-S0 had the highest AUC at every shot (88.2–92.6), ahead of CLIP ViT-B/16, BiomedCLIP, ConvNeXt-B and our ViT-L/14-336 reproduction, with about 27× fewer parameters and 48× fewer FLOPs than ViT-L. pAUC is near its ceiling (99.0–99.8) for every backbone and does not separate them.
+
+- **S0 is close to the paper on most datasets.** At 16 shots S0 is within 1.1 AUC of the paper on 5 of 6 datasets (Liver +1.1, Brain −0.7, Retina_RESC −0.3, Retina_OCT2017 −0.9, Chest −1.1), and matches its pAUC (−0.04 to +0.18). Histopathology is its weak point: 1.7–5.0 AUC below the paper across shots.
+
+- **S2 (8.5× smaller than ViT-L) mainly helps Liver.** S2 beats S0 in 14 of 24 AUC cells (+0.6 on average). On Liver it is +1.4 to +4.2 over S0 and above the paper at every shot (93.95 vs 91.46 at 16 shots, 92.67 vs 84.48 at 2 shots).
+
+- **B (3.5× smaller than ViT-L) is the strongest overall.** It matches or beats the paper in 17 of 24 AUC cells and is the best of our three encoders in 18 of 24. It beats S2 by +1.5 AUC on average, mostly through Histopathology (+2.6 to +7.3 over S2) where it is above the paper at every shot (90.40 vs 90.14 at 16 shots, 84.29 vs 80.05 at 4 shots). It also matches or beats the paper on Brain at 2–8 shots (95.15 vs 93.93 at 2 shots), on Chest at every shot (+1.2 to +2.8 over the paper, 89.37 vs 88.15 at 16 shots), and on Retina_RESC at 2 and 8 shots.
+
+- **Architecture matters more than size for Histopathology.** Going from S0 to S2 (FastViT, 3× larger) does not close the Histopathology gap, but B (a plain ViT) does.
+
+- **Conclusion.** Replacing MadCLIP's ViT-L/14-336 with a MobileCLIP2 encoder keeps few-shot medical anomaly detection close to the paper at a fraction of the cost. S0 stays within about 1 AUC on most datasets at 16 shots, S2 is the best choice for Liver, and B matches or exceeds the paper in most cells, including Histopathology and Chest, where the FastViT encoders fall short.
+
+## Further Development
+
+- Repeat with a higher input resolution (256/320 px) and test-time augmentation (flips), which could recover part of the low-shot gap to the paper.
+
+- Repeat the runs over several seeds.
+
+- Run the experiments on larger MobileCLIP2 variants (S3 and S4).
+
 ## Reproduce
 
 ### Setup
@@ -408,30 +434,6 @@ python main.py --model s2 --obj Brain Liver --shot 2 16 --iterate 0 1 2 --seed 1
 
 python main.py --model all --obj all --shot 2 4 8 16 --iterate 0 1 2 --save_model
 ```
-
-## Discussion & Conclusion
-
-- **The baseline reproduces.** Running MadCLIP's own code with ViT-L/14-336 on Liver gives AUC within −1.7 to +0.1 of the paper and pAUC within 0.1 (−0.55 at 2 shots), so the comparisons below are against a protocol we can match.
-
-- **A small encoder transfers well.** In the Liver backbone screening, MobileCLIP2-S0 had the highest AUC at every shot (88.2–92.6), ahead of CLIP ViT-B/16, BiomedCLIP, ConvNeXt-B and our ViT-L/14-336 reproduction, with about 27× fewer parameters and 48× fewer FLOPs than ViT-L. pAUC is near its ceiling (99.0–99.8) for every backbone and does not separate them.
-
-- **S0 is close to the paper on most datasets.** At 16 shots S0 is within 1.1 AUC of the paper on 5 of 6 datasets (Liver +1.1, Brain −0.7, Retina_RESC −0.3, Retina_OCT2017 −0.9, Chest −1.1), and matches its pAUC (−0.04 to +0.18). Histopathology is its weak point: 1.7–5.0 AUC below the paper across shots.
-
-- **S2 (8.5× smaller than ViT-L) mainly helps Liver.** S2 beats S0 in 14 of 24 AUC cells (+0.6 on average). On Liver it is +1.4 to +4.2 over S0 and above the paper at every shot (93.95 vs 91.46 at 16 shots, 92.67 vs 84.48 at 2 shots).
-
-- **B (3.5× smaller than ViT-L) is the strongest overall.** It matches or beats the paper in 17 of 24 AUC cells and is the best of our three encoders in 18 of 24. It beats S2 by +1.5 AUC on average, mostly through Histopathology (+2.6 to +7.3 over S2) where it is above the paper at every shot (90.40 vs 90.14 at 16 shots, 84.29 vs 80.05 at 4 shots). It also matches or beats the paper on Brain at 2–8 shots (95.15 vs 93.93 at 2 shots), on Chest at every shot (+1.2 to +2.8 over the paper, 89.37 vs 88.15 at 16 shots), and on Retina_RESC at 2 and 8 shots.
-
-- **Architecture matters more than size for Histopathology.** Going from S0 to S2 (FastViT, 3× larger) does not close the Histopathology gap, but B (a plain ViT) does.
-
-- **Conclusion.** Replacing MadCLIP's ViT-L/14-336 with a MobileCLIP2 encoder keeps few-shot medical anomaly detection close to the paper at a fraction of the cost. S0 stays within about 1 AUC on most datasets at 16 shots, S2 is the best choice for Liver, and B matches or exceeds the paper in most cells, including Histopathology and Chest, where the FastViT encoders fall short.
-
-## Further Development
-
-- Repeat with a higher input resolution (256/320 px) and test-time augmentation (flips), which could recover part of the low-shot gap to the paper.
-
-- Repeat the runs over several seeds.
-
-- Run the experiments on larger MobileCLIP2 variants (S3 and S4).
 
 ## License
 
