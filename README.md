@@ -1,130 +1,347 @@
-<div align="center">
-<h2>MICCAI 2025, Early Accepted<br>"MadCLIP: Few-shot Medical Anomaly Detection with CLIP"</h2>
+# Few-Shot Medical Anomaly Detection with MadCLIP and MobileCLIP
 
-<p>
-  <a href="https://scholar.google.com/citations?user=7XWvNE4AAAAJ&hl=en">Mahshid Shiri</a>, 
-  <a href="https://scholar.google.com/citations?user=VmjUxckAAAAJ&hl=en">Cigdem Beyan</a>,   
-  <a href="https://scholar.google.com/citations?user=yV3_PTkAAAAJ&hl=en">Vittorio Murino</a> 
-</p>
+This repo adapts [MadCLIP](https://arxiv.org/abs/2506.23810) (Shiri et al., MICCAI 2025) to mobile image encoders: the paper's ViT-L/14-336 CLIP image encoder is replaced with MobileCLIP2 encoders (S0, S2, B), which are 3.5–27× smaller, for few-shot anomaly detection and localisation on six medical imaging datasets. This repo contains only the code for the MobileCLIP variants ([`main.py`](main.py), [`src/`](src/), [`config.yaml`](config.yaml)); the parts of MadCLIP it reuses are trimmed copies, and the paper's ViT-L/14-336 baseline is run with the original, unchanged MadCLIP code kept separately (see [Reproduce](#reproduce)).
 
-[![arXiv](https://img.shields.io/badge/arXiv-2503.11609-b31b1b.svg)](https://arxiv.org/abs/2506.23810)
+## Methodology
 
-</div>
+![MadCLIP architecture](images/diagram.png)
 
->**Abstract.** *An innovative few-shot anomaly detection approach is presented, leveraging the pre-trained CLIP model for medical data, and adapting it for both image-level anomaly classification (AC) and pixel-level anomaly segmentation (AS). A dual-branch design is proposed to separately capture normal and abnormal features through learnable adapters in the CLIP vision encoder. To improve semantic alignment, learnable text prompts are employed to link visual features. Furthermore, SigLIP loss is applied to effectively handle the many-to-one relationship between images and unpaired text prompts, showcasing its adaptation in the medical field for the first time. Our approach is validated on multiple modalities, demonstrating superior performance over existing methods for AC and AS, in both same-dataset and cross-dataset evaluations. Unlike prior work, it does not rely on synthetic data or memory banks, and an ablation study confirms the contribution of each component.*
-> <center><img src="images/diagram.png "width="80%"></center>
+_MadCLIP architecture (figure from [Shiri et al., 2025](https://arxiv.org/abs/2506.23810)). A frozen vision encoder is tapped at four depths (blocks 6/12/18/24 of ViT-L/14-336 in the paper); learnable normal (A<sub>n</sub>) and abnormal (A<sub>ab</sub>) adapters at each tap are compared with the learnable-prompt text embeddings t<sub>n</sub> and t<sub>ab</sub> from the frozen text encoder, giving per-layer scores that are combined into the image-level anomaly score ĉ and the anomaly map M̂. In this repo only the vision and text encoders change: the MobileCLIP2 encoders are tapped at their 4 stages (S0, S2) or blocks 3/6/9/12 (B)._
 
-### Install Dependencies
-Create a virtual environment and install requirements via:
-```
-conda create -n madclip python=3.9
-conda activate madclip
-pip install -r requirements.txt
-```
-**ℹ️ Note**: This project uses Python `3.9.23`. Also, we used a Single NVIDIA GTX 4090 for the experiments.
+- We kept MadCLIP's method unchanged and replaced only the image encoder: dual-branch normal/abnormal adapters on intermediate encoder features, learnable text prompts, and a SigLIP-style sigmoid loss.
 
-### Pretrained model
-- CLIP: Download [CLIP ckpt](https://openaipublic.azureedge.net/clip/models/3035c92b350959924f9f00213499208652fc7ea050643e8b385c2dac08641f02/ViT-L-14-336px.pt) and put it under `CLIP/ckpt` folder
+- The paper taps ViT-L/14-336 blocks 6/12/18/24 at 240 px. For the MobileCLIP2 FastViT encoders (S0, S2) we tap the 4 stage outputs (56/28/14/7 grids at 224 px); for MobileCLIP2-B (ViT-B/16) we tap blocks 3/6/9/12, the same relative depths as the paper.
 
-- MadCLIP: Download [MadCLIP ckpt](https://univr-my.sharepoint.com/:u:/g/personal/mahshid_shiri_univr_it/EW83zI3pwGhAs0TpQxq7_-YBG4n9M0JV0pvgp1BMrWYY3A) and put it under `ckpt` folder. The checkpoints are for 16 samples.
+- The learnable prompts are applied to each MobileCLIP2 encoder's own text tower, mirroring MadCLIP's CoOp prompts.
 
+- The encoder is frozen, so image features are extracted once and cached; only the adapters, prompts and detection head are trained.
 
-### Get the Datasets
-The repository requires datasets to be formatted as per the MVFA guidelines. 
-Please follow the instructions [here](https://github.com/MediaBrain-SJTU/MVFA-AD/blob/main/README.md#medical-anomaly-detection-benchmark) to do so.
+- Every encoder is trained with the paper's settings on all shots (2/4/8/16) over 3 few-shot draws: the paper's fixed picks plus 2 random draws.
 
-### Project Structure
-```
-MadCLIP
-├─ ckpt
-│  ├─ Liver.pth
-│  └─ Brain.pth
-│  ├─ Histopathology.pth
-│  └─ Retina_RESC.tar.pth
-│  ├─ Retina_OCT2017.pth
-│  └─ Chest.pth
-├─ CLIP
-│  ├─ ckpt
-│  │  └─ ViT-L-14-336px.pt
-│  ├─ model_configs
-│  │  └─ ViT-L-14-336.json
-│  ├─ adapter_shared.py
-│  ├─ clip.py
-│  ├─ model.py
-│  ├─ modified_resnet.py
-│  ├─ openai.py
-│  ├─ tokenizer.py
-│  └─ transformer.py
-│  └─ bpe_simple_vocab_16e6.txt.gz
-├─ data
-│  ├─ Brain_AD
-│  │  ├─ valid
-│  │  └─ test
-│  ├─ ...
-│  └─ Retina_RESC_AD
-│     ├─ valid
-│     └─ test
-├─ dataset
-│  ├─ fewshot_seed
-│  │  ├─ Brain
-│  │  ├─ ...
-│  │  └─ Retina_RESC
-│  ├─ medical_few.py
-├─ Prompt
-│  ├─ CoOp.py
-│  ├─ promptChooser.py
-├─ loss.py
-├─ key.json
-├─ readme.md
-├─ train.py
-├─ test.py
-└─ utils.py
-└─ requirements.txt
+## Implementation Details
 
-```
-### Experiment Tracking
-This project uses [Weights & Biases (WandB)](https://wandb.ai/home) for experiment tracking. To enable WandB logging,go to your WandB settings and copy your API key and paste it in key.json file. 
+### Datasets
+
+BMAD benchmark, prepared following the [MVFA instructions](https://github.com/MediaBrain-SJTU/MVFA-AD#medical-anomaly-detection-benchmark):
+
+| Modality       | Dataset                     | Original size | Train (normal only) | Valid (normal / abnormal) | Test (normal / abnormal)    | Labels       |
+| -------------- | --------------------------- | ------------- | ------------------- | ------------------------- | --------------------------- | ------------ |
+| MRI            | Brain (BraTS2021)           | 240×240       | 7,500               | 39 / 44 (83)              | 640 / 3,075 (3,715)         | pixel masks  |
+| CT             | Liver (BTCV + LiTS)         | 512×512       | 1,542               | 93 / 73 (166)             | 833 / 660 (1,493)           | pixel masks  |
+| OCT            | Retina_RESC (RESC)          | 512×1024      | 4,297               | 45 / 70 (115)             | 1,041 / 764 (1,805)         | pixel masks  |
+| OCT            | Retina_OCT2017 (OCT2017)    | 512×496       | 26,315              | 16 / 24 (40)\*            | 242 / 726 (968)             | image labels |
+| X-ray          | Chest (RSNA)                | 1024×1024     | 8,000               | 70 / 1,420 (1,490)        | 781 / 16,413 (17,194)       | image labels |
+| Histopathology | Histopathology (Camelyon16) | 256×256       | 5,088               | 117 / 119 (236)           | 1,003 / 994 (1,997)         | image labels |
+| **Total**      |                             |               | **52,742**          | **823 / 1,750 (2,130)**   | **4,540 / 22,632 (27,172)** |              |
+
+- **Counts:** Train is from the BMAD paper (Table 1) and is not part of the MVFA download, so it is not used here. Valid and Test are counted from the downloaded data; they match BMAD's totals, except \*Retina_OCT2017 valid (BMAD lists 32).
+- **How the splits are used:** the k normal + k abnormal training shots (k = 2/4/8/16) come from Valid; every model is evaluated on the full Test split.
+- **Metrics:** AUC on every dataset; pAUC only on the datasets with pixel masks (Brain, Liver, Retina_RESC).
+- **Few-shot draws:** draw 0 = the paper's picks in `src/dataset/fewshot_seed`; draws 1–2 are random picks made with a fixed seed by [`src/dataset/dataset.py`](src/dataset/dataset.py) (for datasets with masks, only anomalies that have a mask).
+
+### Models
+
+| Encoder                  | Vision params | Vision reduction vs ViT-L | Text params | Vision + text | Total reduction vs ViT-L | Input  | Taps              | Adapter params |
+| ------------------------ | ------------- | ------------------------- | ----------- | ------------- | ------------------------ | ------ | ----------------- | -------------- |
+| ViT-L/14-336 (paper)     | 304.3 M       | —                         | 123.7 M     | 428.0 M       | —                        | 240 px | blocks 6/12/18/24 | —              |
+| MobileCLIP2-S0 (FastViT) | 11.4 M        | 26.7× (−96.3%)            | 63.4 M      | 74.8 M        | 5.7× (−82.5%)            | 224 px | stages 1–4        | 2.66 M         |
+| MobileCLIP2-S2 (FastViT) | 35.8 M        | 8.5× (−88.2%)             | 63.4 M      | 99.2 M        | 4.3× (−76.8%)            | 224 px | stages 1–4        | 3.55 M         |
+| MobileCLIP2-B (ViT-B/16) | 86.3 M        | 3.5× (−71.6%)             | 63.4 M      | 149.7 M       | 2.9× (−65.0%)            | 224 px | blocks 3/6/9/12   | 11.01 M        |
+
+- **Pretrained weights:** ViT-L/14-336 = OpenAI CLIP; MobileCLIP2 = `dfndr2b`, downloaded by OpenCLIP.
+- **Deployed size:** after training the learned prompts are fixed, so the text tower is only needed for training and is not shipped; the vision reduction is the relevant one for deployment. The full S0 model that would run on a device is 14.0 M parameters (11.4 M encoder + 2.66 M adapters).
 
 ### Training
-The entrypoint of this repository is `train.py`. for quick start you can simply run:
 
-`python train.py --obj $target-object --shot $few-shot-number`
+- **Loss:** sigmoid (SigLIP-style) detection loss + Focal + Dice (pixel losses only on datasets with masks).
 
-Here is a snapshot of `--help`:
+| Parameter             | Paper baseline (MadCLIP `train.py`) | MobileCLIP variants (`main.py`) |
+| --------------------- | ----------------------------------- | ------------------------------- |
+| Encoder               | Frozen                              | Frozen, features cached         |
+| Optimizer             | Adam (β = 0.5, 0.999)               | Adam (β = 0.5, 0.999)           |
+| Learning rate         | 1e-3                                | 1e-3                            |
+| Epochs                | 60                                  | 60                              |
+| Batch size            | 16                                  | 16                              |
+| Prompt context tokens | 8                                   | 8                               |
+| Seed                  | 111                                 | 111                             |
+| Shots                 | 2 / 4 / 8 / 16                      | 2 / 4 / 8 / 16                  |
+| Few-shot draws        | 0                                   | 0, 1, 2                         |
+
+All MobileCLIP settings are in [`config.yaml`](config.yaml); command-line flags override them.
+
+### Evaluation
+
+- **AUC:** image-level anomaly detection (max of the anomaly map on segmentation datasets, the detection head's score otherwise).
+- **pAUC:** pixel-level anomaly localisation (Brain, Liver, Retina_RESC).
+- **Best epoch:** as in MadCLIP's `train.py`, the test set is evaluated after every epoch and the epoch with the highest AUC + pAUC (AUC alone for image-label datasets) is reported; AUC and pAUC come from the same epoch. This is the protocol behind the paper's numbers.
+- **Last-10 mean:** mean over the last 10 of 60 epochs (no selection on the test set); shown for the paper baseline reproduction.
+- **Draws:** draw 0 uses the paper's few-shot images (the only draw the paper reports); draws 1–2 are random picks from `src/dataset/dataset.py`. "3 draws" = mean ± std over draws 0–2, each at its own best epoch. All runs: seed 111, 60 epochs.
+
+## Results
+
+All numbers in %, at the best epoch (protocol under [Evaluation](#evaluation)). Paper = MadCLIP with ViT-L/14-336 as reported in the paper (Table 2 for 2/4/8 shots, Table 1 for 16 shots).
+
+### 1. Paper baseline reproduction (Liver)
+
+MadCLIP's original code with ViT-L/14-336 at 240 px, draw 0.
+
+| Shot | AUC paper | AUC ours, best epoch | AUC ours, last-10 mean | pAUC paper | pAUC ours, best epoch | pAUC ours, last-10 mean | Best epoch |
+| ---- | --------- | -------------------- | ---------------------- | ---------- | --------------------- | ----------------------- | ---------- |
+| 2    | 84.48     | 84.56                | 84.21                  | 99.39      | 98.84                 | 98.62                   | 59         |
+| 4    | 82.97     | 81.32                | 81.11                  | 99.29      | 99.25                 | 99.26                   | 49         |
+| 8    | 89.31     | 87.97                | 87.48                  | 99.81      | 99.73                 | 99.72                   | 48         |
+| 16   | 91.46     | 90.92                | 90.48                  | 99.74      | 99.73                 | 99.74                   | 34         |
+
+- The reproduction is within −1.7 to +0.1 AUC of the paper at the best epoch. pAUC is within 0.1, except at 2 shots (−0.55).
+- Values are parsed from the run logs, which store 4 decimals, so they are rounded to about ±0.005.
+
+### 2. Backbone screening (Liver)
+
+The same MadCLIP adapters and learnable prompts on different frozen image encoders. Draw 0, best epoch.
+
+| Backbone                        | Vision params | GFLOPs  | 2-shot AUC | 2-shot pAUC | 4-shot AUC | 4-shot pAUC | 8-shot AUC | 8-shot pAUC | 16-shot AUC | 16-shot pAUC |
+| ------------------------------- | ------------- | ------- | ---------- | ----------- | ---------- | ----------- | ---------- | ----------- | ----------- | ------------ |
+| Paper (ViT-L/14-336)            | 304.3 M       | 175.5   | 84.48      | 99.39       | 82.97      | 99.29       | 89.31      | 99.81       | 91.46       | 99.74        |
+| ViT-L/14-336 (our reproduction) | 304.3 M       | 175.5   | 84.56      | 98.84       | 81.32      | 99.25       | 87.97      | **99.73**   | 90.92       | 99.73        |
+| BiomedCLIP ViT-B/16             | 86.2 M        | 33.7    | 82.83      | 99.36       | 80.30      | 99.36       | 83.35      | 99.67       | 89.66       | **99.78**    |
+| CLIP ViT-B/16                   | 86.2 M        | 33.7    | 86.18      | **99.60**   | 85.27      | **99.54**   | 85.01      | 99.66       | 90.81       | 99.74        |
+| ConvNeXt-B CLIP                 | 88.1 M        | 30.7    | 86.76      | 99.02       | 81.60      | 99.27       | 85.82      | 99.48       | 90.68       | 99.49        |
+| MobileCLIP2-S0                  | **11.4 M**    | **3.6** | **88.50**  | 99.53       | **89.54**  | 99.48       | **88.23**  | 99.70       | **92.58**   | 99.72        |
+
+- Parameters and GFLOPs are for the vision encoder only, for 1 image at 240 px (ViT-L) or 224 px (the others), measured with PyTorch's FLOP counter (FLOPs = 2 × MACs). At its native 336 px, ViT-L/14-336 would cost 349.2 GFLOPs.
+- BiomedCLIP's count is for its architecture (timm `vit_base_patch16_224` trunk + 768→512 projection), which has the same trunk as CLIP ViT-B/16.
+- Taps: ViT-L blocks 6/12/18/24; ViT-B/16 blocks 3/6/9/12; ConvNeXt-B and S0 the 4 stage outputs.
+- **Bold** = best of our runs in each column (paper row excluded), and the smallest params and GFLOPs.
+- S0 had the highest AUC at every shot with about 27× fewer parameters and 48× fewer FLOPs than the paper's encoder, so it was taken forward to all six datasets. pAUC is near its ceiling for every backbone and does not separate them.
+
+### 3. MobileCLIP2-S0 vs paper, all datasets
+
+Best epoch, draw 0 and the mean ± std over 3 draws. **Bold** = matches or beats the paper.
+
+#### 16-shot
+
+| Dataset        | Paper AUC | S0 AUC (draw 0) | S0 AUC (3 draws) | Paper pAUC | S0 pAUC (draw 0) | S0 pAUC (3 draws) |
+| -------------- | --------- | --------------- | ---------------- | ---------- | ---------------- | ----------------- |
+| Brain          | 95.90     | 95.22           | 95.21 ± 0.23     | 97.97      | **98.15**        | **98.14 ± 0.11**  |
+| Liver          | 91.46     | **92.58**       | **91.92 ± 0.67** | 99.74      | 99.72            | 99.73 ± 0.01      |
+| Retina_RESC    | 99.11     | 98.80           | 98.11 ± 0.63     | 99.45      | 99.41            | 99.25 ± 0.24      |
+| Retina_OCT2017 | 99.71     | 98.77           | 98.82 ± 0.20     | —          | —                | —                 |
+| Chest          | 88.15     | 87.10           | 86.20 ± 1.65     | —          | —                | —                 |
+| Histopathology | 90.14     | 85.16           | 82.69 ± 3.50     | —          | —                | —                 |
+
+#### 8-shot
+
+| Dataset        | Paper AUC | S0 AUC (draw 0) | S0 AUC (3 draws) | Paper pAUC | S0 pAUC (draw 0) | S0 pAUC (3 draws) |
+| -------------- | --------- | --------------- | ---------------- | ---------- | ---------------- | ----------------- |
+| Brain          | 95.17     | 94.47           | 93.77 ± 0.67     | 98.02      | **98.07**        | 97.98 ± 0.18      |
+| Liver          | 89.31     | 88.23           | 88.01 ± 0.94     | 99.81      | 99.70            | 99.63 ± 0.26      |
+| Retina_RESC    | 97.16     | 95.19           | 95.71 ± 0.66     | 98.85      | 98.72            | 98.69 ± 0.50      |
+| Retina_OCT2017 | 99.14     | 98.80           | 98.25 ± 0.48     | —          | —                | —                 |
+| Chest          | 83.90     | 83.75           | 80.73 ± 3.21     | —          | —                | —                 |
+| Histopathology | 87.45     | 85.73           | 78.39 ± 7.14     | —          | —                | —                 |
+
+#### 4-shot
+
+| Dataset        | Paper AUC | S0 AUC (draw 0) | S0 AUC (3 draws) | Paper pAUC | S0 pAUC (draw 0) | S0 pAUC (3 draws) |
+| -------------- | --------- | --------------- | ---------------- | ---------- | ---------------- | ----------------- |
+| Brain          | 95.25     | 94.00           | 93.96 ± 0.79     | 97.90      | **97.94**        | **98.02 ± 0.11**  |
+| Liver          | 82.97     | **89.54**       | **85.13 ± 4.11** | 99.29      | **99.48**        | 98.89 ± 0.79      |
+| Retina_RESC    | 96.62     | 94.29           | 93.70 ± 0.54     | 98.90      | 98.40            | 98.01 ± 0.71      |
+| Retina_OCT2017 | 99.37     | 98.62           | 97.90 ± 0.90     | —          | —                | —                 |
+| Chest          | 88.10     | 87.56           | 81.09 ± 7.49     | —          | —                | —                 |
+| Histopathology | 80.05     | 77.26           | 75.25 ± 2.05     | —          | —                | —                 |
+
+#### 2-shot
+
+| Dataset        | Paper AUC | S0 AUC (draw 0) | S0 AUC (3 draws) | Paper pAUC | S0 pAUC (draw 0) | S0 pAUC (3 draws) |
+| -------------- | --------- | --------------- | ---------------- | ---------- | ---------------- | ----------------- |
+| Brain          | 93.93     | 90.11           | 92.67 ± 2.32     | 97.92      | 97.84            | 97.84 ± 0.19      |
+| Liver          | 84.48     | **88.50**       | **84.88 ± 4.93** | 99.39      | **99.53**        | 98.36 ± 1.12      |
+| Retina_RESC    | 95.09     | 92.90           | 92.45 ± 0.39     | 97.18      | 95.62            | **97.24 ± 1.41**  |
+| Retina_OCT2017 | 99.06     | 96.61           | 94.04 ± 5.20     | —          | —                | —                 |
+| Chest          | 84.56     | 80.27           | 76.70 ± 3.26     | —          | —                | —                 |
+| Histopathology | 83.62     | 79.77           | 76.49 ± 7.14     | —          | —                | —                 |
+
+- At 16 shots draw 0 is representative: the 3-draw mean is within about 1 AUC of it, except Histopathology (−2.5).
+- At 2–8 shots draw 0 is often a favourable pick: Chest, Histopathology and Liver drop by 3–7 AUC on average over 3 draws, with std up to 7.5. The paper's single-draw numbers likely carry the same optimism. Brain 2-shot is the exception (draw 0 is its worst draw).
+
+### 4. MobileCLIP2-S0 vs S2 vs B, all datasets
+
+Draw 0, best epoch. **Bold** = matches or beats the paper.
+
+| Encoder      | Vision params | Reduction vs ViT-L |
+| ------------ | ------------- | ------------------ |
+| S0 (FastViT) | 11.4 M        | 26.7×              |
+| S2 (FastViT) | 35.8 M        | 8.5×               |
+| B (ViT-B/16) | 86.3 M        | 3.5×               |
+
+#### 16-shot
+
+| Dataset        | Paper AUC | S0 AUC    | S2 AUC    | B AUC     | Paper pAUC | S0 pAUC   | S2 pAUC   | B pAUC    |
+| -------------- | --------- | --------- | --------- | --------- | ---------- | --------- | --------- | --------- |
+| Brain          | 95.90     | 95.22     | 95.57     | 95.82     | 97.97      | **98.15** | **97.97** | **98.07** |
+| Liver          | 91.46     | **92.58** | **93.95** | **93.12** | 99.74      | 99.72     | **99.75** | 99.71     |
+| Retina_RESC    | 99.11     | 98.80     | 98.42     | 99.10     | 99.45      | 99.41     | 99.34     | 99.41     |
+| Retina_OCT2017 | 99.71     | 98.77     | 99.42     | 99.49     | —          | —         | —         | —         |
+| Chest          | 88.15     | 87.10     | 87.67     | **89.37** | —          | —         | —         | —         |
+| Histopathology | 90.14     | 85.16     | 84.43     | **90.40** | —          | —         | —         | —         |
+
+#### 8-shot
+
+| Dataset        | Paper AUC | S0 AUC | S2 AUC    | B AUC     | Paper pAUC | S0 pAUC   | S2 pAUC   | B pAUC    |
+| -------------- | --------- | ------ | --------- | --------- | ---------- | --------- | --------- | --------- |
+| Brain          | 95.17     | 94.47  | 94.33     | **95.34** | 98.02      | **98.07** | 97.53     | 97.99     |
+| Liver          | 89.31     | 88.23  | **90.34** | 86.83     | 99.81      | 99.70     | 99.75     | 99.61     |
+| Retina_RESC    | 97.16     | 95.19  | **97.97** | **97.90** | 98.85      | 98.72     | **98.95** | **99.13** |
+| Retina_OCT2017 | 99.14     | 98.80  | **99.58** | **99.59** | —          | —         | —         | —         |
+| Chest          | 83.90     | 83.75  | 83.28     | **86.70** | —          | —         | —         | —         |
+| Histopathology | 87.45     | 85.73  | **87.53** | **90.16** | —          | —         | —         | —         |
+
+#### 4-shot
+
+| Dataset        | Paper AUC | S0 AUC    | S2 AUC    | B AUC     | Paper pAUC | S0 pAUC   | S2 pAUC   | B pAUC    |
+| -------------- | --------- | --------- | --------- | --------- | ---------- | --------- | --------- | --------- |
+| Brain          | 95.25     | 94.00     | 92.19     | **95.35** | 97.90      | **97.94** | 97.60     | 97.83     |
+| Liver          | 82.97     | **89.54** | **92.40** | **86.57** | 99.29      | **99.48** | **99.62** | **99.39** |
+| Retina_RESC    | 96.62     | 94.29     | 95.43     | 96.60     | 98.90      | 98.40     | 98.31     | **98.96** |
+| Retina_OCT2017 | 99.37     | 98.62     | 98.42     | 98.42     | —          | —         | —         | —         |
+| Chest          | 88.10     | 87.56     | 86.30     | **89.36** | —          | —         | —         | —         |
+| Histopathology | 80.05     | 77.26     | 78.02     | **84.29** | —          | —         | —         | —         |
+
+#### 2-shot
+
+| Dataset        | Paper AUC | S0 AUC    | S2 AUC    | B AUC     | Paper pAUC | S0 pAUC   | S2 pAUC   | B pAUC    |
+| -------------- | --------- | --------- | --------- | --------- | ---------- | --------- | --------- | --------- |
+| Brain          | 93.93     | 90.11     | 90.63     | **95.15** | 97.92      | 97.84     | 97.53     | **98.16** |
+| Liver          | 84.48     | **88.50** | **92.67** | **87.35** | 99.39      | **99.53** | **99.75** | **99.54** |
+| Retina_RESC    | 95.09     | 92.90     | 92.58     | **95.31** | 97.18      | 95.62     | 96.06     | **97.25** |
+| Retina_OCT2017 | 99.06     | 96.61     | 97.50     | 98.19     | —          | —         | —         | —         |
+| Chest          | 84.56     | 80.27     | 79.96     | **85.81** | —          | —         | —         | —         |
+| Histopathology | 83.62     | 79.77     | 78.57     | **85.86** | —          | —         | —         | —         |
+
+- B matches or beats the paper in 17 of 24 AUC cells, including Histopathology and Chest at every shot and Brain at 2–8 shots, with a 3.5× smaller vision encoder.
+- S2 is the strongest on Liver (92.4–94.0 AUC at 2, 4 and 16 shots).
+- S0 is within about 1 AUC of the paper at 16 shots on Brain, the retina datasets and Chest, with a 27× smaller vision encoder.
+- Several best epochs are at epoch 0–3 (e.g. B on Brain at every shot), so selecting the epoch on the test set clearly helps in those cells.
+
+## Reproduce
+
+### Code layout
+
 ```
-  --exp_name                 Experiment name.
-  --model_name               Vision backbone to use. Choices: 'ViT-B-16-plus-240', 'ViT-L-14-336'. Default: 'ViT-L-14-336'.
-  --pretrain                 Pretraining source. Choices: 'laion400m', 'openai'. Default: 'openai'.
-  --obj                      Target dataset. Should be included in CLASS_INDEX. Default: 'Liver'.
-  --data_path                Path to dataset root. Default: './data/'.
-  --batch_size               Training batch size. Default: 16.
-  --save_model               Whether to save model checkpoints.
-  --save_path                Path to save models. Default: './ckpt/'.
-  --img_size                 Input image size. Default: 240.
-  --epoch                    Number of training epochs. Default: 60.
-  --learning_rate            Learning rate. Default: 0.001.
-  --features_list            List of vision transformer layers to apply adapter on. Default: [6, 12, 18, 24].
-  --seed                     Random seed. Default: 111.
-  --shot                     Number of training samples per class (few-shot setting). Default: 16.
-  --iterate                  few shot samples indices for reproducibility.
-  --text_mood                Prompt learning strategy. Choices: 'fix', 'learnable_all', 'learnable_abnormal'. Default: 'learnable_all'.
-  --contrast_mood            Whether to apply dual optimization objective or not. Choices: 'yes', 'no'. Default: 'yes'.
-  --dec_type                 Aggregation method of adapter outputs. Choices: 'mean', 'max', 'both'. Default: 'mean'.
-  --loss_type                Loss type. Choices: 'sigmoid', 'softmax'. Default: 'sigmoid'.
-  --visionA VISIONA          Adapter architecture type. Default: 'MFCFC'.
+main.py                   training / evaluation loop and command line (one run or any set of runs)
+src/utils.py              config, seeding, metrics, few-shot augmentation, frozen-feature cache
+src/loss.py               Focal + Dice pixel losses and the sigmoid detection loss
+src/model/encoders.py     MobileCLIP2 image encoders: frozen taps + dual-branch adapter head
+src/model/prompts.py      learnable normal / abnormal text prompts on the MobileCLIP2 text encoder
+src/model/adapter.py      MadCLIP's MFCFC adapter
+src/dataset/dataset.py    BMAD test set + few-shot images, and the few-shot draw generator
+src/dataset/fewshot_seed/ few-shot picks per dataset and shot count (draw 0 = paper's picks)
+config.yaml         paths, datasets, prompts, encoders and training settings
 ```
-### Testing
-You can run the following:
 
-`python test.py --obj $target-object --shot $few-shot-number`
+### Setup
 
-### Acknowledgements
-This repo builds upon [CoOp / CoCoOp](https://github.com/KaiyangZhou/CoOp/tree/main) and [MVFA](https://github.com/MediaBrain-SJTU/MVFA-AD/tree/main), so huge thanks to the authors!
+1. Create a conda environment and install the dependencies:
 
-We acknowledge the financial support  of the PNRR project FAIR - Future AI Research (PE00000013), under the NRRP MUR program funded by the NextGenerationEU.
+```bash
+conda create -n madclip python=3.10 -y
 
-### Citation  
-Please cite this work as follows if you find it useful!
+conda activate madclip
+
+pip install -r requirements.txt
+```
+
+2. Download the BMAD datasets into `data/` following the [MVFA instructions](https://github.com/MediaBrain-SJTU/MVFA-AD#medical-anomaly-detection-benchmark).
+
+3. The MobileCLIP2 weights download automatically on first use. Paper baseline only: download the [ViT-L/14-336 CLIP checkpoint](https://openaipublic.azureedge.net/clip/models/3035c92b350959924f9f00213499208652fc7ea050643e8b385c2dac08641f02/ViT-L-14-336px.pt) into the original MadCLIP code's `CLIP/ckpt/`.
+
+4. The extra few-shot draws are already in `src/dataset/fewshot_seed`; to add more (draw 0 is never changed):
+
+```bash
+python -m src.dataset.dataset --draws 3 4
+```
+
+### Experiments
+
+1. Paper baseline: run the original MadCLIP code, kept unchanged in its own folder (here `../MadCLIP`); it logs to Weights & Biases with an API key in `key.json`:
+
+```bash
+cd ../MadCLIP
+
+python train.py --obj Brain --shot 16
+
+python test.py --obj Brain --shot 16
+```
+
+2. MobileCLIP variants: `--model`, `--obj`, `--shot`, `--iterate` (few-shot draw, default 0) and `--seed` (default 111) each take one or more values, and every combination is trained in turn (`all` = every encoder or dataset in `config.yaml`). Each run writes `out/<obj>/<shot>shot/<tag>/it<draw>/` with `train.log`, `metrics.csv` and, with `--save_model`, the best epoch's checkpoint:
+
+```bash
+python main.py --model s0 --obj Brain --shot 16
+
+python main.py --model s2 --obj Brain Liver --shot 2 16 --iterate 0 1 2 --seed 111 222
+
+python main.py --model all --obj all --shot 2 4 8 16 --iterate 0 1 2 --save_model
+```
+
+## Discussion & Conclusion
+
+All comparisons below use the best-epoch results (draw 0 unless stated), i.e. the same protocol as the paper.
+
+- **The baseline reproduces.** Running MadCLIP's own code with ViT-L/14-336 on Liver gives AUC within −1.7 to +0.1 of the paper and pAUC within 0.1 (−0.55 at 2 shots), so the comparisons below are against a protocol we can match.
+
+- **A small encoder transfers well.** In the Liver backbone screening, MobileCLIP2-S0 had the highest AUC at every shot (88.2–92.6), ahead of CLIP ViT-B/16, BiomedCLIP, ConvNeXt-B and our ViT-L/14-336 reproduction, with about 27× fewer parameters and 48× fewer FLOPs than ViT-L. pAUC is near its ceiling (99.0–99.8) for every backbone and does not separate them.
+
+- **S0 is close to the paper on most datasets.** At 16 shots S0 is within 1.1 AUC of the paper on 5 of 6 datasets (Liver +1.1, Brain −0.7, Retina_RESC −0.3, Retina_OCT2017 −0.9, Chest −1.1), and matches its pAUC (−0.04 to +0.18). Histopathology is its weak point: 1.7–5.0 AUC below the paper across shots.
+
+- **Single-draw results are optimistic at low shots.** Draw 0 (the paper's images) scored above the 3-draw mean in 21 of 24 S0 AUC cells. At 16 shots the gap is under 1 AUC except Histopathology (−2.5), but at 2–8 shots Chest, Histopathology and Liver lose 3–7 AUC on average over 3 draws (std up to 7.5). The paper reports one draw, so its low-shot numbers likely carry the same optimism.
+
+- **S2 (8.5× smaller than ViT-L) mainly helps Liver.** S2 beats S0 in 14 of 24 AUC cells (+0.6 on average). On Liver it is +1.4 to +4.2 over S0 and above the paper at every shot (93.95 vs 91.46 at 16 shots, 92.67 vs 84.48 at 2 shots). Elsewhere the changes are mixed, and Histopathology stays 2–6 AUC below the paper except at 8 shots.
+
+- **B (3.5× smaller than ViT-L) is the strongest overall.** It matches or beats the paper in 17 of 24 AUC cells and is the best of our three encoders in 18 of 24. It beats S2 by +1.5 AUC on average, mostly through Histopathology (+2.6 to +7.3 over S2), where it is above the paper at every shot (90.40 vs 90.14 at 16 shots, 84.29 vs 80.05 at 4 shots). It also matches or beats the paper on Brain at 2–8 shots (95.15 vs 93.93 at 2 shots), on Chest at every shot (+1.2 to +2.8 over the paper, 89.37 vs 88.15 at 16 shots), and on Retina_RESC at 2 and 8 shots.
+
+- **Architecture matters more than size for Histopathology.** Going from S0 to S2 (FastViT, 3× larger) does not close the Histopathology gap, but B (a plain ViT) does. Without Histopathology, B leads S2 by only +0.6 AUC on average: S2 is better on Liver (B is −0.8 to −5.8 below it), B on Brain, the retina datasets and Chest (+1.7 to +5.9).
+
+- **Some datasets stay below the paper for every encoder.** Retina_OCT2017 at 2 and 4 shots (paper 99.1–99.4, ours 96.6–98.6) and Chest for S0 and S2 (0.2–4.6 below). B is the only encoder above the paper on Chest.
+
+- **Best-epoch selection is optimistic.** Selecting the epoch on the test set picks the maximum of 60 noisy evaluations; several best epochs are at epoch 0–3 (e.g. B on Brain at every shot, B on Histopathology at 2 and 16 shots). With the last-10 mean the numbers are lower (B 16-shot: Brain 95.82 → 94.97, Histopathology 90.40 → 89.27). A validation split for model selection would give fairer numbers for both the paper and our encoders.
+
+- **Conclusion.** Replacing MadCLIP's ViT-L/14-336 with a MobileCLIP2 encoder keeps few-shot medical anomaly detection close to the paper at a fraction of the cost. S0 (11.4 M vision parameters, 3.6 GFLOPs) stays within about 1 AUC on most datasets at 16 shots, S2 is the best choice for Liver, and B (86.3 M) matches or exceeds the paper on most cells, including Histopathology and Chest, where the FastViT encoders fall short.
+
+## Further Development
+
+- **Higher input resolution and test-time augmentation.** 256/320 px input and flips could recover part of the low-shot gap to the paper.
+
+- **More seeds.** Repeating runs over seeds as well as draws would separate training noise from few-shot draw variance.
+
+- **Larger MobileCLIP2 variants.** S3 and S4 need a newer timm than the pinned version.
+
+- **On-device deployment.** Export the best encoder with its adapters and measure latency on a phone.
+
+## License
+
+- **Code:** [MIT License](LICENSE). Parts are trimmed from MadCLIP (MIT, Copyright (c) 2024 MediaBrain-SJTU): `src/loss.py` (Focal, Dice and sigmoid detection losses), `src/model/adapter.py` (MFCFC), `src/dataset/dataset.py` (MedDataset) and the few-shot augmentation in `src/utils.py`; `src/model/prompts.py` re-implements MadCLIP's learnable prompts. MadCLIP builds on [CoOp](https://github.com/KaiyangZhou/CoOp) and [MVFA](https://github.com/MediaBrain-SJTU/MVFA-AD), and its `CLIP/` code is adapted from [OpenAI CLIP](https://github.com/openai/CLIP) (MIT).
+- **Model weights:** not included. MobileCLIP2 weights are under Apple's own licence (see the model card); the ViT-L/14-336 checkpoint is OpenAI's.
+- **Datasets:** BMAD is not included in this repo; each dataset keeps its original licence.
+
+## Acknowledgements
+
+This work builds directly on MadCLIP by Mahshid Shiri, Cigdem Beyan and Vittorio Murino, which in turn builds on CoOp / CoCoOp and MVFA. The image and text encoders are Apple's MobileCLIP2 (built on FastViT), loaded through OpenCLIP and timm. We thank all these authors for releasing their code and models.
+
+## References
+
+1. M. Shiri, C. Beyan, V. Murino. **MadCLIP: Few-shot Medical Anomaly Detection with CLIP.** MICCAI 2025. [arXiv:2506.23810](https://arxiv.org/abs/2506.23810)
+2. C. Huang, A. Jiang, J. Feng, Y. Zhang, X. Wang, Y. Wang. **Adapting Visual-Language Models for Generalizable Anomaly Detection in Medical Images** (MVFA). CVPR 2024. [arXiv:2403.12570](https://arxiv.org/abs/2403.12570) · [code](https://github.com/MediaBrain-SJTU/MVFA-AD)
+3. K. Zhou, J. Yang, C. C. Loy, Z. Liu. **Learning to Prompt for Vision-Language Models** (CoOp). IJCV 2022. [arXiv:2109.01134](https://arxiv.org/abs/2109.01134)
+4. A. Radford et al. **Learning Transferable Visual Models From Natural Language Supervision** (CLIP). ICML 2021. [arXiv:2103.00020](https://arxiv.org/abs/2103.00020)
+5. X. Zhai, B. Mustafa, A. Kolesnikov, L. Beyer. **Sigmoid Loss for Language Image Pre-Training** (SigLIP). ICCV 2023. [arXiv:2303.15343](https://arxiv.org/abs/2303.15343)
+6. P. K. A. Vasu et al. **MobileCLIP: Fast Image-Text Models through Multi-Modal Reinforced Training.** CVPR 2024. [arXiv:2311.17049](https://arxiv.org/abs/2311.17049)
+7. F. Faghri, P. K. A. Vasu, C. Koc, V. Shankar, A. Toshev, O. Tuzel, H. Pouransari. **MobileCLIP2: Improving Multi-Modal Reinforced Training.** TMLR 2025. [arXiv:2508.20691](https://arxiv.org/abs/2508.20691) · [code](https://github.com/apple/ml-mobileclip)
+8. P. K. A. Vasu et al. **FastViT: A Fast Hybrid Vision Transformer using Structural Reparameterization.** ICCV 2023. [arXiv:2303.14189](https://arxiv.org/abs/2303.14189)
+9. J. Bao, H. Sun, H. Deng, Y. He, Z. Zhang, X. Li. **BMAD: Benchmarks for Medical Anomaly Detection.** arXiv preprint, 2023. [arXiv:2306.11876](https://arxiv.org/abs/2306.11876) · [code](https://github.com/DorisBao/BMAD)
+10. G. Ilharco et al. **OpenCLIP.** 2021. [code](https://github.com/mlfoundations/open_clip)
+11. R. Wightman. **PyTorch Image Models** (timm). 2019. [code](https://github.com/huggingface/pytorch-image-models)
+
 ```bibtex
 @article{shiri2025madclip,
   title={MadCLIP: Few-shot Medical Anomaly Detection with CLIP},

@@ -1,0 +1,6 @@
+n-0: Normal-ff5b2932-f065-4b79-b2f8-ec2143ffc977.png Normal-ff863e04-0cd1-4cc4-b68d-f403d05193c4.png
+a-0: Lung_Opacity_3dcd38ce-8adc-4c9b-92f7-768a33611f57.png Lung_Opacity_03e9a70f-3de8-4e13-b3f2-9dd6d75f496d.png
+a-1: Lung_Opacity_1f89239e-8271-4c33-abbc-7c018723b4c4.png No-Not-Normal_ff9d9177-ab50-4667-8193-9569ddf519e5.png
+n-1: Normal-fedfb751-4365-4ea3-a4d9-ac761534aca3.png Normal-ffa3e9f1-6af8-481f-8523-b476e67edf69.png
+a-2: No-Not-Normal_faac8c86-e421-4dee-bcc8-200026cd17fc.png Lung_Opacity_3a776e35-1909-4109-aa86-0fd23f023e44.png
+n-2: Normal-ffe16061-b19f-4333-8a03-b41aab42b47d.png Normal-fee0c2fd-5a4d-4636-9d31-39a58ae0c8b8.png

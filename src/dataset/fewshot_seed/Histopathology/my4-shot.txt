@@ -1,0 +1,6 @@
+a-0: 1066.png 1111.png 1050.png 1086.png
+n-0: 1105.png 406.png 1116.png 427.png
+a-1: 1053.png 1074.png 1092.png 1036.png
+n-1: 1103.png 1118.png 1095.png 393.png
+a-2: 1022.png 1057.png 1002.png 1112.png
+n-2: 1109.png 1080.png 390.png 1089.png
