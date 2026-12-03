@@ -24,29 +24,28 @@ _MadCLIP architecture (figure from [Shiri et al., 2025](https://arxiv.org/abs/25
 
 BMAD benchmark, prepared following the [MVFA instructions](https://github.com/MediaBrain-SJTU/MVFA-AD#medical-anomaly-detection-benchmark):
 
-| Modality       | Dataset                     | Original size | Train (normal only) | Valid (normal / abnormal) | Test (normal / abnormal)    | Labels       |
-| -------------- | --------------------------- | ------------- | ------------------- | ------------------------- | --------------------------- | ------------ |
-| MRI            | Brain (BraTS2021)           | 240×240       | 7,500               | 39 / 44 (83)              | 640 / 3,075 (3,715)         | pixel masks  |
-| CT             | Liver (BTCV + LiTS)         | 512×512       | 1,542               | 93 / 73 (166)             | 833 / 660 (1,493)           | pixel masks  |
-| OCT            | Retina_RESC (RESC)          | 512×1024      | 4,297               | 45 / 70 (115)             | 1,041 / 764 (1,805)         | pixel masks  |
-| OCT            | Retina_OCT2017 (OCT2017)    | 512×496       | 26,315              | 16 / 24 (40)\*            | 242 / 726 (968)             | image labels |
-| X-ray          | Chest (RSNA)                | 1024×1024     | 8,000               | 70 / 1,420 (1,490)        | 781 / 16,413 (17,194)       | image labels |
-| Histopathology | Histopathology (Camelyon16) | 256×256       | 5,088               | 117 / 119 (236)           | 1,003 / 994 (1,997)         | image labels |
-| **Total**      |                             |               | **52,742**          | **823 / 1,750 (2,130)**   | **4,540 / 22,632 (27,172)** |              |
+| Modality       | Dataset                     | Original size | Train (normal only) | Valid (normal / abnormal) | Test (normal / abnormal) | Labels       |
+| -------------- | --------------------------- | ------------- | ------------------- | ------------------------- | ------------------------ | ------------ |
+| MRI            | Brain (BraTS2021)           | 240×240       | 7,500               | 39 / 44                   | 640 / 3,075              | pixel masks  |
+| CT             | Liver (BTCV + LiTS)         | 512×512       | 1,542               | 93 / 73                   | 833 / 660                | pixel masks  |
+| OCT            | Retina_RESC (RESC)          | 512×1024      | 4,297               | 45 / 70                   | 1,041 / 764              | pixel masks  |
+| OCT            | Retina_OCT2017 (OCT2017)    | 512×496       | 26,315              | 16 / 24                   | 242 / 726                | image labels |
+| X-ray          | Chest (RSNA)                | 1024×1024     | 8,000               | 70 / 1,420                | 781 / 16,413             | image labels |
+| Histopathology | Histopathology (Camelyon16) | 256×256       | 5,088               | 117 / 119                 | 1,003 / 994              | image labels |
 
-- **Counts:** Train is from the BMAD paper (Table 1) and is not part of the MVFA download, so it is not used here. Valid and Test are counted from the downloaded data; they match BMAD's totals, except \*Retina_OCT2017 valid (BMAD lists 32).
+- **Counts:** Train is from the BMAD paper (Table 1) and is not part of the MVFA download, so it is not used here. Valid and Test are counted from the downloaded data; they match BMAD's totals, except Retina_OCT2017 valid (BMAD lists 32).
 - **How the splits are used:** the k normal + k abnormal training shots (k = 2/4/8/16) come from Valid; every model is evaluated on the full Test split.
 - **Metrics:** AUC on every dataset; pAUC only on the datasets with pixel masks (Brain, Liver, Retina_RESC).
 - **Few-shot draws:** draw 0 = the paper's picks in `src/dataset/fewshot_seed`; draws 1–2 are random picks made with a fixed seed by [`src/dataset/dataset.py`](src/dataset/dataset.py) (for datasets with masks, only anomalies that have a mask).
 
 ### Models
 
-| Encoder                  | Vision params | Vision reduction vs ViT-L | Text params | Vision + text | Total reduction vs ViT-L | Input  | Taps              | Adapter params |
-| ------------------------ | ------------- | ------------------------- | ----------- | ------------- | ------------------------ | ------ | ----------------- | -------------- |
-| ViT-L/14-336 (paper)     | 304.3 M       | —                         | 123.7 M     | 428.0 M       | —                        | 240 px | blocks 6/12/18/24 | —              |
-| MobileCLIP2-S0 (FastViT) | 11.4 M        | 26.7× (−96.3%)            | 63.4 M      | 74.8 M        | 5.7× (−82.5%)            | 224 px | stages 1–4        | 2.66 M         |
-| MobileCLIP2-S2 (FastViT) | 35.8 M        | 8.5× (−88.2%)             | 63.4 M      | 99.2 M        | 4.3× (−76.8%)            | 224 px | stages 1–4        | 3.55 M         |
-| MobileCLIP2-B (ViT-B/16) | 86.3 M        | 3.5× (−71.6%)             | 63.4 M      | 149.7 M       | 2.9× (−65.0%)            | 224 px | blocks 3/6/9/12   | 11.01 M        |
+| Model           | Vision Encoder | Vision Encoder Parameters | Text Encoder Parameters | Reduction in Vision Parameters |
+| --------------- | -------------- | ------------------------- | ----------------------- | ------------------------------ |
+| MadCLIP (paper) | ViT-L/14-336   | 304.3 M                   | 123.7 M                 | —                              |
+| MobileCLIP2-S0  | FastViT        | 11.4 M                    | 63.4 M                  | 96.3%                          |
+| MobileCLIP2-S2  | FastViT        | 35.8 M                    | 63.4 M                  | 88.2%                          |
+| MobileCLIP2-B   | ViT-B/16       | 86.3 M                    | 63.4 M                  | 71.6%                          |
 
 - **Pretrained weights:** ViT-L/14-336 = OpenAI CLIP; MobileCLIP2 = `dfndr2b`, downloaded by OpenCLIP.
 - **Deployed size:** after training the learned prompts are fixed, so the text tower is only needed for training and is not shipped; the vision reduction is the relevant one for deployment. The full S0 model that would run on a device is 14.0 M parameters (11.4 M encoder + 2.66 M adapters).
@@ -74,7 +73,7 @@ All MobileCLIP settings are in [`config.yaml`](config.yaml); command-line flags 
 - **AUC:** image-level anomaly detection (max of the anomaly map on segmentation datasets, the detection head's score otherwise).
 - **pAUC:** pixel-level anomaly localisation (Brain, Liver, Retina_RESC).
 - **Best epoch:** as in MadCLIP's `train.py`, the test set is evaluated after every epoch and the epoch with the highest AUC + pAUC (AUC alone for image-label datasets) is reported; AUC and pAUC come from the same epoch. This is the protocol behind the paper's numbers.
-- **Last-10 mean:** mean over the last 10 of 60 epochs (no selection on the test set); shown for the paper baseline reproduction.
+- **Last-10 mean:** mean over the last 10 of 60 epochs (no selection on the test set).
 - **Draws:** draw 0 uses the paper's few-shot images (the only draw the paper reports); draws 1–2 are random picks from `src/dataset/dataset.py`. "3 draws" = mean ± std over draws 0–2, each at its own best epoch. All runs: seed 111, 60 epochs.
 
 ## Results
@@ -85,12 +84,27 @@ All numbers in %, at the best epoch (protocol under [Evaluation](#evaluation)). 
 
 MadCLIP's original code with ViT-L/14-336 at 240 px, draw 0.
 
-| Shot | AUC paper | AUC ours, best epoch | AUC ours, last-10 mean | pAUC paper | pAUC ours, best epoch | pAUC ours, last-10 mean | Best epoch |
-| ---- | --------- | -------------------- | ---------------------- | ---------- | --------------------- | ----------------------- | ---------- |
-| 2    | 84.48     | 84.56                | 84.21                  | 99.39      | 98.84                 | 98.62                   | 59         |
-| 4    | 82.97     | 81.32                | 81.11                  | 99.29      | 99.25                 | 99.26                   | 49         |
-| 8    | 89.31     | 87.97                | 87.48                  | 99.81      | 99.73                 | 99.72                   | 48         |
-| 16   | 91.46     | 90.92                | 90.48                  | 99.74      | 99.73                 | 99.74                   | 34         |
+<table>
+  <thead>
+    <tr>
+      <th rowspan="2">Shot</th>
+      <th colspan="2">AUC</th>
+      <th colspan="2">pAUC</th>
+    </tr>
+    <tr>
+      <th>Paper</th>
+      <th>Reproduce</th>
+      <th>Paper</th>
+      <th>Reproduce</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td>2</td><td>84.48</td><td>84.56</td><td>99.39</td><td>98.84</td></tr>
+    <tr><td>4</td><td>82.97</td><td>81.32</td><td>99.29</td><td>99.25</td></tr>
+    <tr><td>8</td><td>89.31</td><td>87.97</td><td>99.81</td><td>99.73</td></tr>
+    <tr><td>16</td><td>91.46</td><td>90.92</td><td>99.74</td><td>99.73</td></tr>
+  </tbody>
+</table>
 
 - The reproduction is within −1.7 to +0.1 AUC of the paper at the best epoch. pAUC is within 0.1, except at 2 shots (−0.55).
 - Values are parsed from the run logs, which store 4 decimals, so they are rounded to about ±0.005.
@@ -99,14 +113,35 @@ MadCLIP's original code with ViT-L/14-336 at 240 px, draw 0.
 
 The same MadCLIP adapters and learnable prompts on different frozen image encoders. Draw 0, best epoch.
 
-| Backbone                        | Vision params | GFLOPs  | 2-shot AUC | 2-shot pAUC | 4-shot AUC | 4-shot pAUC | 8-shot AUC | 8-shot pAUC | 16-shot AUC | 16-shot pAUC |
-| ------------------------------- | ------------- | ------- | ---------- | ----------- | ---------- | ----------- | ---------- | ----------- | ----------- | ------------ |
-| Paper (ViT-L/14-336)            | 304.3 M       | 175.5   | 84.48      | 99.39       | 82.97      | 99.29       | 89.31      | 99.81       | 91.46       | 99.74        |
-| ViT-L/14-336 (our reproduction) | 304.3 M       | 175.5   | 84.56      | 98.84       | 81.32      | 99.25       | 87.97      | **99.73**   | 90.92       | 99.73        |
-| BiomedCLIP ViT-B/16             | 86.2 M        | 33.7    | 82.83      | 99.36       | 80.30      | 99.36       | 83.35      | 99.67       | 89.66       | **99.78**    |
-| CLIP ViT-B/16                   | 86.2 M        | 33.7    | 86.18      | **99.60**   | 85.27      | **99.54**   | 85.01      | 99.66       | 90.81       | 99.74        |
-| ConvNeXt-B CLIP                 | 88.1 M        | 30.7    | 86.76      | 99.02       | 81.60      | 99.27       | 85.82      | 99.48       | 90.68       | 99.49        |
-| MobileCLIP2-S0                  | **11.4 M**    | **3.6** | **88.50**  | 99.53       | **89.54**  | 99.48       | **88.23**  | 99.70       | **92.58**   | 99.72        |
+<table>
+  <thead>
+    <tr>
+      <th rowspan="2">Backbone</th>
+      <th rowspan="2">Vision params</th>
+      <th rowspan="2">GFLOPs</th>
+      <th colspan="4">AUC</th>
+      <th colspan="4">pAUC</th>
+    </tr>
+    <tr>
+      <th>2-shot</th>
+      <th>4-shot</th>
+      <th>8-shot</th>
+      <th>16-shot</th>
+      <th>2-shot</th>
+      <th>4-shot</th>
+      <th>8-shot</th>
+      <th>16-shot</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td>ViT-L/14-336 (Paper)</td><td>304.3 M</td><td>175.5</td><td>84.48</td><td>82.97</td><td>89.31</td><td>91.46</td><td>99.39</td><td>99.29</td><td>99.81</td><td>99.74</td></tr>
+    <tr><td>ViT-L/14-336 (Reproduce)</td><td>304.3 M</td><td>175.5</td><td>84.56</td><td>81.32</td><td>87.97</td><td>90.92</td><td>98.84</td><td>99.25</td><td><b>99.73</b></td><td>99.73</td></tr>
+    <tr><td>ViT-B/16 (BiomedCLIP)</td><td>86.2 M</td><td>33.7</td><td>82.83</td><td>80.30</td><td>83.35</td><td>89.66</td><td>99.36</td><td>99.36</td><td>99.67</td><td><b>99.78</b></td></tr>
+    <tr><td>ViT-B/16 (CLIP)</td><td>86.2 M</td><td>33.7</td><td>86.18</td><td>85.27</td><td>85.01</td><td>90.81</td><td><b>99.60</b></td><td><b>99.54</b></td><td>99.66</td><td>99.74</td></tr>
+    <tr><td>ConvNeXt-B (CLIP)</td><td>88.1 M</td><td>30.7</td><td>86.76</td><td>81.60</td><td>85.82</td><td>90.68</td><td>99.02</td><td>99.27</td><td>99.48</td><td>99.49</td></tr>
+    <tr><td>FastViT (MobileCLIP2-S0)</td><td><b>11.4 M</b></td><td><b>3.6</b></td><td><b>88.50</b></td><td><b>89.54</b></td><td><b>88.23</b></td><td><b>92.58</b></td><td>99.53</td><td>99.48</td><td>99.70</td><td>99.72</td></tr>
+  </tbody>
+</table>
 
 - Parameters and GFLOPs are for the vision encoder only, for 1 image at 240 px (ViT-L) or 224 px (the others), measured with PyTorch's FLOP counter (FLOPs = 2 × MACs). At its native 336 px, ViT-L/14-336 would cost 349.2 GFLOPs.
 - BiomedCLIP's count is for its architecture (timm `vit_base_patch16_224` trunk + 768→512 projection), which has the same trunk as CLIP ViT-B/16.
@@ -120,47 +155,115 @@ Best epoch, draw 0 and the mean ± std over 3 draws. **Bold** = matches or beats
 
 #### 16-shot
 
-| Dataset        | Paper AUC | S0 AUC (draw 0) | S0 AUC (3 draws) | Paper pAUC | S0 pAUC (draw 0) | S0 pAUC (3 draws) |
-| -------------- | --------- | --------------- | ---------------- | ---------- | ---------------- | ----------------- |
-| Brain          | 95.90     | 95.22           | 95.21 ± 0.23     | 97.97      | **98.15**        | **98.14 ± 0.11**  |
-| Liver          | 91.46     | **92.58**       | **91.92 ± 0.67** | 99.74      | 99.72            | 99.73 ± 0.01      |
-| Retina_RESC    | 99.11     | 98.80           | 98.11 ± 0.63     | 99.45      | 99.41            | 99.25 ± 0.24      |
-| Retina_OCT2017 | 99.71     | 98.77           | 98.82 ± 0.20     | —          | —                | —                 |
-| Chest          | 88.15     | 87.10           | 86.20 ± 1.65     | —          | —                | —                 |
-| Histopathology | 90.14     | 85.16           | 82.69 ± 3.50     | —          | —                | —                 |
+<table>
+  <thead>
+    <tr>
+      <th rowspan="2">Dataset</th>
+      <th colspan="3">AUC</th>
+      <th colspan="3">pAUC</th>
+    </tr>
+    <tr>
+      <th>Paper</th>
+      <th>S0 (draw 0)</th>
+      <th>S0 (3 draws)</th>
+      <th>Paper</th>
+      <th>S0 (draw 0)</th>
+      <th>S0 (3 draws)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td>Brain</td><td>95.90</td><td>95.22</td><td>95.21 ± 0.23</td><td>97.97</td><td><b>98.15</b></td><td><b>98.14 ± 0.11</b></td></tr>
+    <tr><td>Liver</td><td>91.46</td><td><b>92.58</b></td><td><b>91.92 ± 0.67</b></td><td>99.74</td><td>99.72</td><td>99.73 ± 0.01</td></tr>
+    <tr><td>Retina_RESC</td><td>99.11</td><td>98.80</td><td>98.11 ± 0.63</td><td>99.45</td><td>99.41</td><td>99.25 ± 0.24</td></tr>
+    <tr><td>Retina_OCT2017</td><td>99.71</td><td>98.77</td><td>98.82 ± 0.20</td><td>—</td><td>—</td><td>—</td></tr>
+    <tr><td>Chest</td><td>88.15</td><td>87.10</td><td>86.20 ± 1.65</td><td>—</td><td>—</td><td>—</td></tr>
+    <tr><td>Histopathology</td><td>90.14</td><td>85.16</td><td>82.69 ± 3.50</td><td>—</td><td>—</td><td>—</td></tr>
+  </tbody>
+</table>
 
 #### 8-shot
 
-| Dataset        | Paper AUC | S0 AUC (draw 0) | S0 AUC (3 draws) | Paper pAUC | S0 pAUC (draw 0) | S0 pAUC (3 draws) |
-| -------------- | --------- | --------------- | ---------------- | ---------- | ---------------- | ----------------- |
-| Brain          | 95.17     | 94.47           | 93.77 ± 0.67     | 98.02      | **98.07**        | 97.98 ± 0.18      |
-| Liver          | 89.31     | 88.23           | 88.01 ± 0.94     | 99.81      | 99.70            | 99.63 ± 0.26      |
-| Retina_RESC    | 97.16     | 95.19           | 95.71 ± 0.66     | 98.85      | 98.72            | 98.69 ± 0.50      |
-| Retina_OCT2017 | 99.14     | 98.80           | 98.25 ± 0.48     | —          | —                | —                 |
-| Chest          | 83.90     | 83.75           | 80.73 ± 3.21     | —          | —                | —                 |
-| Histopathology | 87.45     | 85.73           | 78.39 ± 7.14     | —          | —                | —                 |
+<table>
+  <thead>
+    <tr>
+      <th rowspan="2">Dataset</th>
+      <th colspan="3">AUC</th>
+      <th colspan="3">pAUC</th>
+    </tr>
+    <tr>
+      <th>Paper</th>
+      <th>S0 (draw 0)</th>
+      <th>S0 (3 draws)</th>
+      <th>Paper</th>
+      <th>S0 (draw 0)</th>
+      <th>S0 (3 draws)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td>Brain</td><td>95.17</td><td>94.47</td><td>93.77 ± 0.67</td><td>98.02</td><td><b>98.07</b></td><td>97.98 ± 0.18</td></tr>
+    <tr><td>Liver</td><td>89.31</td><td>88.23</td><td>88.01 ± 0.94</td><td>99.81</td><td>99.70</td><td>99.63 ± 0.26</td></tr>
+    <tr><td>Retina_RESC</td><td>97.16</td><td>95.19</td><td>95.71 ± 0.66</td><td>98.85</td><td>98.72</td><td>98.69 ± 0.50</td></tr>
+    <tr><td>Retina_OCT2017</td><td>99.14</td><td>98.80</td><td>98.25 ± 0.48</td><td>—</td><td>—</td><td>—</td></tr>
+    <tr><td>Chest</td><td>83.90</td><td>83.75</td><td>80.73 ± 3.21</td><td>—</td><td>—</td><td>—</td></tr>
+    <tr><td>Histopathology</td><td>87.45</td><td>85.73</td><td>78.39 ± 7.14</td><td>—</td><td>—</td><td>—</td></tr>
+  </tbody>
+</table>
 
 #### 4-shot
 
-| Dataset        | Paper AUC | S0 AUC (draw 0) | S0 AUC (3 draws) | Paper pAUC | S0 pAUC (draw 0) | S0 pAUC (3 draws) |
-| -------------- | --------- | --------------- | ---------------- | ---------- | ---------------- | ----------------- |
-| Brain          | 95.25     | 94.00           | 93.96 ± 0.79     | 97.90      | **97.94**        | **98.02 ± 0.11**  |
-| Liver          | 82.97     | **89.54**       | **85.13 ± 4.11** | 99.29      | **99.48**        | 98.89 ± 0.79      |
-| Retina_RESC    | 96.62     | 94.29           | 93.70 ± 0.54     | 98.90      | 98.40            | 98.01 ± 0.71      |
-| Retina_OCT2017 | 99.37     | 98.62           | 97.90 ± 0.90     | —          | —                | —                 |
-| Chest          | 88.10     | 87.56           | 81.09 ± 7.49     | —          | —                | —                 |
-| Histopathology | 80.05     | 77.26           | 75.25 ± 2.05     | —          | —                | —                 |
+<table>
+  <thead>
+    <tr>
+      <th rowspan="2">Dataset</th>
+      <th colspan="3">AUC</th>
+      <th colspan="3">pAUC</th>
+    </tr>
+    <tr>
+      <th>Paper</th>
+      <th>S0 (draw 0)</th>
+      <th>S0 (3 draws)</th>
+      <th>Paper</th>
+      <th>S0 (draw 0)</th>
+      <th>S0 (3 draws)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td>Brain</td><td>95.25</td><td>94.00</td><td>93.96 ± 0.79</td><td>97.90</td><td><b>97.94</b></td><td><b>98.02 ± 0.11</b></td></tr>
+    <tr><td>Liver</td><td>82.97</td><td><b>89.54</b></td><td><b>85.13 ± 4.11</b></td><td>99.29</td><td><b>99.48</b></td><td>98.89 ± 0.79</td></tr>
+    <tr><td>Retina_RESC</td><td>96.62</td><td>94.29</td><td>93.70 ± 0.54</td><td>98.90</td><td>98.40</td><td>98.01 ± 0.71</td></tr>
+    <tr><td>Retina_OCT2017</td><td>99.37</td><td>98.62</td><td>97.90 ± 0.90</td><td>—</td><td>—</td><td>—</td></tr>
+    <tr><td>Chest</td><td>88.10</td><td>87.56</td><td>81.09 ± 7.49</td><td>—</td><td>—</td><td>—</td></tr>
+    <tr><td>Histopathology</td><td>80.05</td><td>77.26</td><td>75.25 ± 2.05</td><td>—</td><td>—</td><td>—</td></tr>
+  </tbody>
+</table>
 
 #### 2-shot
 
-| Dataset        | Paper AUC | S0 AUC (draw 0) | S0 AUC (3 draws) | Paper pAUC | S0 pAUC (draw 0) | S0 pAUC (3 draws) |
-| -------------- | --------- | --------------- | ---------------- | ---------- | ---------------- | ----------------- |
-| Brain          | 93.93     | 90.11           | 92.67 ± 2.32     | 97.92      | 97.84            | 97.84 ± 0.19      |
-| Liver          | 84.48     | **88.50**       | **84.88 ± 4.93** | 99.39      | **99.53**        | 98.36 ± 1.12      |
-| Retina_RESC    | 95.09     | 92.90           | 92.45 ± 0.39     | 97.18      | 95.62            | **97.24 ± 1.41**  |
-| Retina_OCT2017 | 99.06     | 96.61           | 94.04 ± 5.20     | —          | —                | —                 |
-| Chest          | 84.56     | 80.27           | 76.70 ± 3.26     | —          | —                | —                 |
-| Histopathology | 83.62     | 79.77           | 76.49 ± 7.14     | —          | —                | —                 |
+<table>
+  <thead>
+    <tr>
+      <th rowspan="2">Dataset</th>
+      <th colspan="3">AUC</th>
+      <th colspan="3">pAUC</th>
+    </tr>
+    <tr>
+      <th>Paper</th>
+      <th>S0 (draw 0)</th>
+      <th>S0 (3 draws)</th>
+      <th>Paper</th>
+      <th>S0 (draw 0)</th>
+      <th>S0 (3 draws)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td>Brain</td><td>93.93</td><td>90.11</td><td>92.67 ± 2.32</td><td>97.92</td><td>97.84</td><td>97.84 ± 0.19</td></tr>
+    <tr><td>Liver</td><td>84.48</td><td><b>88.50</b></td><td><b>84.88 ± 4.93</b></td><td>99.39</td><td><b>99.53</b></td><td>98.36 ± 1.12</td></tr>
+    <tr><td>Retina_RESC</td><td>95.09</td><td>92.90</td><td>92.45 ± 0.39</td><td>97.18</td><td>95.62</td><td><b>97.24 ± 1.41</b></td></tr>
+    <tr><td>Retina_OCT2017</td><td>99.06</td><td>96.61</td><td>94.04 ± 5.20</td><td>—</td><td>—</td><td>—</td></tr>
+    <tr><td>Chest</td><td>84.56</td><td>80.27</td><td>76.70 ± 3.26</td><td>—</td><td>—</td><td>—</td></tr>
+    <tr><td>Histopathology</td><td>83.62</td><td>79.77</td><td>76.49 ± 7.14</td><td>—</td><td>—</td><td>—</td></tr>
+  </tbody>
+</table>
 
 - At 16 shots draw 0 is representative: the 3-draw mean is within about 1 AUC of it, except Histopathology (−2.5).
 - At 2–8 shots draw 0 is often a favourable pick: Chest, Histopathology and Liver drop by 3–7 AUC on average over 3 draws, with std up to 7.5. The paper's single-draw numbers likely carry the same optimism. Brain 2-shot is the exception (draw 0 is its worst draw).
@@ -177,47 +280,123 @@ Draw 0, best epoch. **Bold** = matches or beats the paper.
 
 #### 16-shot
 
-| Dataset        | Paper AUC | S0 AUC    | S2 AUC    | B AUC     | Paper pAUC | S0 pAUC   | S2 pAUC   | B pAUC    |
-| -------------- | --------- | --------- | --------- | --------- | ---------- | --------- | --------- | --------- |
-| Brain          | 95.90     | 95.22     | 95.57     | 95.82     | 97.97      | **98.15** | **97.97** | **98.07** |
-| Liver          | 91.46     | **92.58** | **93.95** | **93.12** | 99.74      | 99.72     | **99.75** | 99.71     |
-| Retina_RESC    | 99.11     | 98.80     | 98.42     | 99.10     | 99.45      | 99.41     | 99.34     | 99.41     |
-| Retina_OCT2017 | 99.71     | 98.77     | 99.42     | 99.49     | —          | —         | —         | —         |
-| Chest          | 88.15     | 87.10     | 87.67     | **89.37** | —          | —         | —         | —         |
-| Histopathology | 90.14     | 85.16     | 84.43     | **90.40** | —          | —         | —         | —         |
+<table>
+  <thead>
+    <tr>
+      <th rowspan="2">Dataset</th>
+      <th colspan="4">AUC</th>
+      <th colspan="4">pAUC</th>
+    </tr>
+    <tr>
+      <th>Paper</th>
+      <th>S0</th>
+      <th>S2</th>
+      <th>B</th>
+      <th>Paper</th>
+      <th>S0</th>
+      <th>S2</th>
+      <th>B</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td>Brain</td><td>95.90</td><td>95.22</td><td>95.57</td><td>95.82</td><td>97.97</td><td><b>98.15</b></td><td><b>97.97</b></td><td><b>98.07</b></td></tr>
+    <tr><td>Liver</td><td>91.46</td><td><b>92.58</b></td><td><b>93.95</b></td><td><b>93.12</b></td><td>99.74</td><td>99.72</td><td><b>99.75</b></td><td>99.71</td></tr>
+    <tr><td>Retina_RESC</td><td>99.11</td><td>98.80</td><td>98.42</td><td>99.10</td><td>99.45</td><td>99.41</td><td>99.34</td><td>99.41</td></tr>
+    <tr><td>Retina_OCT2017</td><td>99.71</td><td>98.77</td><td>99.42</td><td>99.49</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+    <tr><td>Chest</td><td>88.15</td><td>87.10</td><td>87.67</td><td><b>89.37</b></td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+    <tr><td>Histopathology</td><td>90.14</td><td>85.16</td><td>84.43</td><td><b>90.40</b></td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+  </tbody>
+</table>
 
 #### 8-shot
 
-| Dataset        | Paper AUC | S0 AUC | S2 AUC    | B AUC     | Paper pAUC | S0 pAUC   | S2 pAUC   | B pAUC    |
-| -------------- | --------- | ------ | --------- | --------- | ---------- | --------- | --------- | --------- |
-| Brain          | 95.17     | 94.47  | 94.33     | **95.34** | 98.02      | **98.07** | 97.53     | 97.99     |
-| Liver          | 89.31     | 88.23  | **90.34** | 86.83     | 99.81      | 99.70     | 99.75     | 99.61     |
-| Retina_RESC    | 97.16     | 95.19  | **97.97** | **97.90** | 98.85      | 98.72     | **98.95** | **99.13** |
-| Retina_OCT2017 | 99.14     | 98.80  | **99.58** | **99.59** | —          | —         | —         | —         |
-| Chest          | 83.90     | 83.75  | 83.28     | **86.70** | —          | —         | —         | —         |
-| Histopathology | 87.45     | 85.73  | **87.53** | **90.16** | —          | —         | —         | —         |
+<table>
+  <thead>
+    <tr>
+      <th rowspan="2">Dataset</th>
+      <th colspan="4">AUC</th>
+      <th colspan="4">pAUC</th>
+    </tr>
+    <tr>
+      <th>Paper</th>
+      <th>S0</th>
+      <th>S2</th>
+      <th>B</th>
+      <th>Paper</th>
+      <th>S0</th>
+      <th>S2</th>
+      <th>B</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td>Brain</td><td>95.17</td><td>94.47</td><td>94.33</td><td><b>95.34</b></td><td>98.02</td><td><b>98.07</b></td><td>97.53</td><td>97.99</td></tr>
+    <tr><td>Liver</td><td>89.31</td><td>88.23</td><td><b>90.34</b></td><td>86.83</td><td>99.81</td><td>99.70</td><td>99.75</td><td>99.61</td></tr>
+    <tr><td>Retina_RESC</td><td>97.16</td><td>95.19</td><td><b>97.97</b></td><td><b>97.90</b></td><td>98.85</td><td>98.72</td><td><b>98.95</b></td><td><b>99.13</b></td></tr>
+    <tr><td>Retina_OCT2017</td><td>99.14</td><td>98.80</td><td><b>99.58</b></td><td><b>99.59</b></td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+    <tr><td>Chest</td><td>83.90</td><td>83.75</td><td>83.28</td><td><b>86.70</b></td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+    <tr><td>Histopathology</td><td>87.45</td><td>85.73</td><td><b>87.53</b></td><td><b>90.16</b></td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+  </tbody>
+</table>
 
 #### 4-shot
 
-| Dataset        | Paper AUC | S0 AUC    | S2 AUC    | B AUC     | Paper pAUC | S0 pAUC   | S2 pAUC   | B pAUC    |
-| -------------- | --------- | --------- | --------- | --------- | ---------- | --------- | --------- | --------- |
-| Brain          | 95.25     | 94.00     | 92.19     | **95.35** | 97.90      | **97.94** | 97.60     | 97.83     |
-| Liver          | 82.97     | **89.54** | **92.40** | **86.57** | 99.29      | **99.48** | **99.62** | **99.39** |
-| Retina_RESC    | 96.62     | 94.29     | 95.43     | 96.60     | 98.90      | 98.40     | 98.31     | **98.96** |
-| Retina_OCT2017 | 99.37     | 98.62     | 98.42     | 98.42     | —          | —         | —         | —         |
-| Chest          | 88.10     | 87.56     | 86.30     | **89.36** | —          | —         | —         | —         |
-| Histopathology | 80.05     | 77.26     | 78.02     | **84.29** | —          | —         | —         | —         |
+<table>
+  <thead>
+    <tr>
+      <th rowspan="2">Dataset</th>
+      <th colspan="4">AUC</th>
+      <th colspan="4">pAUC</th>
+    </tr>
+    <tr>
+      <th>Paper</th>
+      <th>S0</th>
+      <th>S2</th>
+      <th>B</th>
+      <th>Paper</th>
+      <th>S0</th>
+      <th>S2</th>
+      <th>B</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td>Brain</td><td>95.25</td><td>94.00</td><td>92.19</td><td><b>95.35</b></td><td>97.90</td><td><b>97.94</b></td><td>97.60</td><td>97.83</td></tr>
+    <tr><td>Liver</td><td>82.97</td><td><b>89.54</b></td><td><b>92.40</b></td><td><b>86.57</b></td><td>99.29</td><td><b>99.48</b></td><td><b>99.62</b></td><td><b>99.39</b></td></tr>
+    <tr><td>Retina_RESC</td><td>96.62</td><td>94.29</td><td>95.43</td><td>96.60</td><td>98.90</td><td>98.40</td><td>98.31</td><td><b>98.96</b></td></tr>
+    <tr><td>Retina_OCT2017</td><td>99.37</td><td>98.62</td><td>98.42</td><td>98.42</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+    <tr><td>Chest</td><td>88.10</td><td>87.56</td><td>86.30</td><td><b>89.36</b></td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+    <tr><td>Histopathology</td><td>80.05</td><td>77.26</td><td>78.02</td><td><b>84.29</b></td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+  </tbody>
+</table>
 
 #### 2-shot
 
-| Dataset        | Paper AUC | S0 AUC    | S2 AUC    | B AUC     | Paper pAUC | S0 pAUC   | S2 pAUC   | B pAUC    |
-| -------------- | --------- | --------- | --------- | --------- | ---------- | --------- | --------- | --------- |
-| Brain          | 93.93     | 90.11     | 90.63     | **95.15** | 97.92      | 97.84     | 97.53     | **98.16** |
-| Liver          | 84.48     | **88.50** | **92.67** | **87.35** | 99.39      | **99.53** | **99.75** | **99.54** |
-| Retina_RESC    | 95.09     | 92.90     | 92.58     | **95.31** | 97.18      | 95.62     | 96.06     | **97.25** |
-| Retina_OCT2017 | 99.06     | 96.61     | 97.50     | 98.19     | —          | —         | —         | —         |
-| Chest          | 84.56     | 80.27     | 79.96     | **85.81** | —          | —         | —         | —         |
-| Histopathology | 83.62     | 79.77     | 78.57     | **85.86** | —          | —         | —         | —         |
+<table>
+  <thead>
+    <tr>
+      <th rowspan="2">Dataset</th>
+      <th colspan="4">AUC</th>
+      <th colspan="4">pAUC</th>
+    </tr>
+    <tr>
+      <th>Paper</th>
+      <th>S0</th>
+      <th>S2</th>
+      <th>B</th>
+      <th>Paper</th>
+      <th>S0</th>
+      <th>S2</th>
+      <th>B</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td>Brain</td><td>93.93</td><td>90.11</td><td>90.63</td><td><b>95.15</b></td><td>97.92</td><td>97.84</td><td>97.53</td><td><b>98.16</b></td></tr>
+    <tr><td>Liver</td><td>84.48</td><td><b>88.50</b></td><td><b>92.67</b></td><td><b>87.35</b></td><td>99.39</td><td><b>99.53</b></td><td><b>99.75</b></td><td><b>99.54</b></td></tr>
+    <tr><td>Retina_RESC</td><td>95.09</td><td>92.90</td><td>92.58</td><td><b>95.31</b></td><td>97.18</td><td>95.62</td><td>96.06</td><td><b>97.25</b></td></tr>
+    <tr><td>Retina_OCT2017</td><td>99.06</td><td>96.61</td><td>97.50</td><td>98.19</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+    <tr><td>Chest</td><td>84.56</td><td>80.27</td><td>79.96</td><td><b>85.81</b></td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+    <tr><td>Histopathology</td><td>83.62</td><td>79.77</td><td>78.57</td><td><b>85.86</b></td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+  </tbody>
+</table>
 
 - B matches or beats the paper in 17 of 24 AUC cells, including Histopathology and Chest at every shot and Brain at 2–8 shots, with a 3.5× smaller vision encoder.
 - S2 is the strongest on Liver (92.4–94.0 AUC at 2, 4 and 16 shots).
